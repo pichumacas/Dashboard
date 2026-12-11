@@ -1117,8 +1117,15 @@ function migrateWeekNotes(){
   let changed=false;
   Object.keys(weekNotes).forEach(key=>{
     if(typeof weekNotes[key]==='string'){
-      weekNotes[key]={General:weekNotes[key]};
+      // Limpiar [object Object] que pudo quedar por bug de caché
+      const val=weekNotes[key]==='[object Object]'?'':weekNotes[key];
+      weekNotes[key]={General:val};
       changed=true;
+    } else if(typeof weekNotes[key]==='object'&&weekNotes[key]!==null){
+      // Limpiar cualquier valor "[object Object]" dentro de objetos ya migrados
+      Object.keys(weekNotes[key]).forEach(r=>{
+        if(weekNotes[key][r]==='[object Object]'){weekNotes[key][r]='';changed=true;}
+      });
     }
   });
   if(changed) sv('week_notes',weekNotes);
@@ -1140,6 +1147,13 @@ function switchOneNoteRest(){
   if(sel) activeOneNoteRest=sel.value;
   syncOneNote();
 }
+function getOneNoteText(key){
+  const noteData=weekNotes[key];
+  if(!noteData) return '';
+  if(typeof noteData==='string') return activeOneNoteRest==='General'?noteData:'';
+  if(typeof noteData==='object') return noteData[activeOneNoteRest]||'';
+  return '';
+}
 function syncOneNote(){
   migrateWeekNotes();
   const key=calWeekKey();
@@ -1155,15 +1169,7 @@ function syncOneNote(){
   populateOneNoteSelect();
   const ta=document.getElementById('onenote-textarea');
   if(!ta) return;
-  const noteData=weekNotes[key];
-  if(typeof noteData==='object'&&noteData!==null){
-    ta.value=noteData[activeOneNoteRest]||'';
-  } else if(typeof noteData==='string'){
-    // Dato aún sin migrar
-    ta.value=activeOneNoteRest==='General'?noteData:'';
-  } else {
-    ta.value='';
-  }
+  ta.value=getOneNoteText(key);
   ta.placeholder=activeOneNoteRest==='General'?'Notas generales de la semana...':'Notas de '+activeOneNoteRest+' esta semana...';
 }
 function saveOneNote(){
