@@ -353,7 +353,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--yellow-dark);box-shad
     <div id="cal-grid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;"></div>
   </div>
 
-  <!-- NOTAS SEMANALES -->
+  <!-- NOTAS SEMANALES POR RESTAURANTE -->
   <div id="onenote-block" style="margin-bottom:8px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;">
     <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 18px;border-bottom:2px solid #7BA797;background:linear-gradient(135deg,#2D3436 0%,#3D4447 100%);">
       <div style="display:flex;align-items:center;gap:8px;">
@@ -363,6 +363,9 @@ input:focus,select:focus,textarea:focus{border-color:var(--yellow-dark);box-shad
           <div style="font-size:10px;color:rgba(255,255,255,0.35);margin-top:1px;">Se guardan permanentemente</div>
         </div>
       </div>
+      <select id="onenote-rest-select" onchange="switchOneNoteRest()" style="background:rgba(255,255,255,0.12);color:#fff;border:1px solid rgba(255,255,255,0.2);border-radius:6px;padding:5px 28px 5px 10px;font-size:12px;font-weight:600;cursor:pointer;outline:none;appearance:none;-webkit-appearance:none;background-image:url('data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2212%22 height=%2212%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22white%22 stroke-width=%222%22><polyline points=%226 9 12 15 18 9%22/></svg>');background-repeat:no-repeat;background-position:right 8px center;">
+        <option value="General">📋 General</option>
+      </select>
     </div>
     <div style="padding:16px 20px;">
       <textarea id="onenote-textarea"
@@ -698,6 +701,7 @@ let editingCandId=null;
 let candFilter='todos';
 let instrNotes=ld('instr_notes',[]);
 let weekNotes=ld('week_notes',{});
+let activeOneNoteRest='General';
 let activeNoteTab='Arganda';
 let activeCosteRest='Arganda';
 let charts={};
@@ -1101,14 +1105,43 @@ function toggleVisitMini(r,field){
   renderMiniRestGrid();
 }
 
-// ONENOTE SEMANAL
+// ONENOTE SEMANAL — POR RESTAURANTE
 function calWeekKey(){
   const today=new Date();today.setHours(0,0,0,0);
   const base=calGetMonday(today);
   const ws=calAddDays(base,calWeekDelta*7);
   return calDateKey(ws);
 }
+function migrateWeekNotes(){
+  // Migrar formato antiguo: weekNotes[key]="texto" → weekNotes[key]={General:"texto"}
+  let changed=false;
+  Object.keys(weekNotes).forEach(key=>{
+    if(typeof weekNotes[key]==='string'){
+      weekNotes[key]={General:weekNotes[key]};
+      changed=true;
+    }
+  });
+  if(changed) sv('week_notes',weekNotes);
+}
+function populateOneNoteSelect(){
+  const sel=document.getElementById('onenote-rest-select');
+  if(!sel) return;
+  sel.innerHTML='<option value="General">📋 General</option>';
+  RESTS.forEach(r=>{
+    const opt=document.createElement('option');
+    opt.value=r;
+    opt.textContent=r;
+    sel.appendChild(opt);
+  });
+  sel.value=activeOneNoteRest;
+}
+function switchOneNoteRest(){
+  const sel=document.getElementById('onenote-rest-select');
+  if(sel) activeOneNoteRest=sel.value;
+  syncOneNote();
+}
 function syncOneNote(){
+  migrateWeekNotes();
   const key=calWeekKey();
   const months=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
   const base=calGetMonday(new Date());
@@ -1119,14 +1152,32 @@ function syncOneNote(){
     :`${ws.getDate()} ${months[ws.getMonth()]} – ${we.getDate()} ${months[we.getMonth()]} ${ws.getFullYear()}`;
   const el=document.getElementById('onenote-title');
   if(el) el.textContent=label;
+  populateOneNoteSelect();
   const ta=document.getElementById('onenote-textarea');
-  if(ta) ta.value=weekNotes[key]||'';
+  if(!ta) return;
+  const noteData=weekNotes[key];
+  if(typeof noteData==='object'&&noteData!==null){
+    ta.value=noteData[activeOneNoteRest]||'';
+  } else if(typeof noteData==='string'){
+    // Dato aún sin migrar
+    ta.value=activeOneNoteRest==='General'?noteData:'';
+  } else {
+    ta.value='';
+  }
+  ta.placeholder=activeOneNoteRest==='General'?'Notas generales de la semana...':'Notas de '+activeOneNoteRest+' esta semana...';
 }
 function saveOneNote(){
   const key=calWeekKey();
   const ta=document.getElementById('onenote-textarea');
   if(!ta) return;
-  weekNotes[key]=ta.value;
+  if(!weekNotes[key]||typeof weekNotes[key]==='string'){
+    const old=typeof weekNotes[key]==='string'?weekNotes[key]:'';
+    weekNotes[key]={General:old};
+  }
+  weekNotes[key][activeOneNoteRest]=ta.value;
+  // Limpiar entradas vacías para no guardar basura
+  if(!ta.value) delete weekNotes[key][activeOneNoteRest];
+  if(Object.keys(weekNotes[key]).length===0) delete weekNotes[key];
   sv('week_notes',weekNotes);
 }
 
@@ -1295,7 +1346,7 @@ async function analyzeCoste(text,fname,idx,pdfBase64){
 TAREA: Extrae los datos de "Coste de comida/papel" y devuelve JSON.
 
 RESTAURANTES POR STORE:
-551="Arganda" | 524="Futura" | 390="Urba" | 484="La Gavia" | 1208="Vicálvaro"
+551="Arganda" | 524="Futura" | 390="Urba" | 484="La Gavia" | 1208="Vicálvaro" | 1444="Velilla"
 
 COLUMNAS DE LA TABLA:
 [Comida €] [Comida %] [Papel €] [Papel %]
@@ -1377,9 +1428,9 @@ ${text.slice(0,8000)}`;
     }
   }
   // VALIDACIÓN restaurante — mapear store numbers, nombres alternativos, etc.
-  const storeMap={'551':'Arganda','524':'Futura','390':'Urba','484':'La Gavia','1208':'Vicálvaro'};
-  const nameMap={'rivas vaciamadrid':'Urba','urbanizaciones':'Urba','rivas futura':'Futura','mcdonald´s arganda':'Arganda','mcdonalds arganda':'Arganda','arganda del rey':'Arganda','vicalvaro':'Vicálvaro','la gavia':'La Gavia'};
-  const validRests=['Arganda','Futura','Urba','La Gavia','Vicálvaro'];
+  const storeMap={'551':'Arganda','524':'Futura','390':'Urba','484':'La Gavia','1208':'Vicálvaro','1444':'Velilla'};
+  const nameMap={'rivas vaciamadrid':'Urba','urbanizaciones':'Urba','rivas futura':'Futura','mcdonald´s arganda':'Arganda','mcdonalds arganda':'Arganda','arganda del rey':'Arganda','vicalvaro':'Vicálvaro','la gavia':'La Gavia','velilla de san antonio':'Velilla','velilla':'Velilla','san antonio':'Velilla'};
+  const validRests=['Arganda','Futura','Urba','La Gavia','Vicálvaro','Velilla'];
   if(!validRests.includes(p.restaurante)){
     // Intentar mapear por store number (si la IA devolvió "551" en vez de "Arganda")
     if(storeMap[String(p.restaurante).trim()]) p.restaurante=storeMap[String(p.restaurante).trim()];
@@ -1450,7 +1501,7 @@ function colorN(v){return(v||0)<0?'var(--red)':'var(--green)';}
 function copt(unit){return{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{font:{size:11},boxWidth:12}}},scales:{y:{ticks:{callback:v=>v+unit,font:{size:11}},grid:{color:'rgba(0,0,0,0.04)'}},x:{ticks:{font:{size:10}},grid:{display:false}}}};}
 function renderCostesRBar(){
   const bar=document.getElementById('costes-rbar');if(!bar)return;bar.innerHTML='';
-  RESTS.filter(r=>r!=='Velilla').forEach(r=>{const b=document.createElement('button');b.className='vtab'+(r===activeCosteRest?' active':'');b.textContent=r;b.onclick=()=>{activeCosteRest=r;activeCosteMonth=null;selectedAnalysisEntry=null;renderCostesRBar();renderCostesRest();};bar.appendChild(b);});
+  RESTS.forEach(r=>{const b=document.createElement('button');b.className='vtab'+(r===activeCosteRest?' active':'');b.textContent=r;b.onclick=()=>{activeCosteRest=r;activeCosteMonth=null;selectedAnalysisEntry=null;renderCostesRBar();renderCostesRest();};bar.appendChild(b);});
 }
 let selectedAnalysisEntry=null;
 let activeCosteMonth=null;
@@ -1675,7 +1726,7 @@ function renderCostesComp(){
   }
 
   // Obtener datos por restaurante según período seleccionado
-  const rests=RESTS.filter(r=>r!=='Velilla');
+  const rests=[...RESTS];
   const summ=rests.map((r,i)=>{
     let entries;
     if(compPeriod==='ytd'){
@@ -2374,7 +2425,7 @@ function applyData(k,val){
     case 'costes':costes=val;break;
     case 'cal_tasks':calTasks=val;break;
     case 'cal_quick_notes':calQuickNotes=val||{};break;
-    case 'week_notes':weekNotes=val||{};break;
+    case 'week_notes':weekNotes=val||{};migrateWeekNotes();try{syncOneNote();}catch(e){}break;
     case 'mc':mc=val||{campaigns:[]};if(mc.campaigns)mc.campaigns=fbToArray(mc.campaigns)||[];break;
     case 'reuniones':reuniones=val;break;
     case 'vel_notes':velNotes=val;break;
