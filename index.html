@@ -260,7 +260,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--yellow-dark);box-shad
   .cal-nav-btn{padding:4px 8px;font-size:13px;}
   /* OneNote compact */
   #onenote-block textarea{min-height:100px!important;}
-  #onenote-rest-select{font-size:10px!important;padding:3px 20px 3px 6px!important;}
+  #onenote-dd-btn{font-size:10px!important;}
   /* Day panel full screen */
   #day-panel{width:100%!important;}
   /* Modals */
@@ -279,7 +279,9 @@ input:focus,select:focus,textarea:focus{border-color:var(--yellow-dark);box-shad
   /* Metric grid */
   .metric-val{font-size:18px;}
 }
-#onenote-rest-select option{background:#fff;color:#2D3436;font-weight:500;padding:6px 10px;}
+#onenote-dd-menu .dd-item{padding:7px 14px;font-size:12px;color:#2D3436;cursor:pointer;transition:background .1s;}
+#onenote-dd-menu .dd-item:hover{background:#EDF5F1;}
+#onenote-dd-menu .dd-item.active{background:#EDF5F1;color:#5E8E7E;font-weight:600;}
 </style>
 </head>
 <body>
@@ -365,9 +367,13 @@ input:focus,select:focus,textarea:focus{border-color:var(--yellow-dark);box-shad
           <div style="font-size:10px;color:rgba(255,255,255,0.35);margin-top:1px;">Se guardan permanentemente</div>
         </div>
       </div>
-      <select id="onenote-rest-select" onchange="switchOneNoteRest()" style="background:rgba(255,255,255,0.12);color:#fff;border:1px solid rgba(255,255,255,0.2);border-radius:6px;padding:4px 24px 4px 8px;font-size:11px;font-weight:600;cursor:pointer;outline:none;background-image:url('data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%2210%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22white%22 stroke-width=%222%22><polyline points=%226 9 12 15 18 9%22/></svg>');background-repeat:no-repeat;background-position:right 6px center;-webkit-appearance:none;appearance:none;">
-        <option value="General">📋 General</option>
-      </select>
+      <div id="onenote-dropdown" style="position:relative;flex-shrink:0;">
+        <button id="onenote-dd-btn" onclick="toggleOneNoteDD(event)" style="background:rgba(255,255,255,0.10);color:#fff;border:1px solid rgba(255,255,255,0.18);border-radius:5px;padding:3px 20px 3px 8px;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;position:relative;line-height:1.4;">
+          <span id="onenote-dd-label">General</span>
+          <span style="position:absolute;right:6px;top:50%;transform:translateY(-50%);font-size:8px;opacity:0.6;">▼</span>
+        </button>
+        <div id="onenote-dd-menu" style="display:none;position:absolute;right:0;top:calc(100% + 4px);background:#fff;border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,0.12);min-width:150px;z-index:999;overflow:hidden;"></div>
+      </div>
     </div>
     <div style="padding:16px 20px;">
       <textarea id="onenote-textarea"
@@ -1133,22 +1139,28 @@ function migrateWeekNotes(){
   if(changed) sv('week_notes',weekNotes);
 }
 function populateOneNoteSelect(){
-  const sel=document.getElementById('onenote-rest-select');
-  if(!sel) return;
-  sel.innerHTML='<option value="General">📋 General</option>';
-  RESTS.forEach(r=>{
-    const opt=document.createElement('option');
-    opt.value=r;
-    opt.textContent=r;
-    sel.appendChild(opt);
-  });
-  sel.value=activeOneNoteRest;
+  const lbl=document.getElementById('onenote-dd-label');
+  if(lbl) lbl.textContent=activeOneNoteRest;
 }
-function switchOneNoteRest(){
-  const sel=document.getElementById('onenote-rest-select');
-  if(sel) activeOneNoteRest=sel.value;
+function toggleOneNoteDD(e){
+  if(e) e.stopPropagation();
+  const menu=document.getElementById('onenote-dd-menu');
+  if(!menu) return;
+  if(menu.style.display==='block'){menu.style.display='none';return;}
+  const items=['General',...RESTS];
+  menu.innerHTML=items.map(r=>`<div class="dd-item${r===activeOneNoteRest?' active':''}" onclick="selectOneNoteRest('${r}')">${r}</div>`).join('');
+  menu.style.display='block';
+}
+function selectOneNoteRest(r){
+  activeOneNoteRest=r;
+  document.getElementById('onenote-dd-menu').style.display='none';
   syncOneNote();
 }
+document.addEventListener('click',function(e){
+  const dd=document.getElementById('onenote-dropdown');
+  const menu=document.getElementById('onenote-dd-menu');
+  if(dd&&menu&&!dd.contains(e.target)) menu.style.display='none';
+});
 function getOneNoteText(key){
   const noteData=weekNotes[key];
   if(!noteData) return '';
